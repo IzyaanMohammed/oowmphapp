@@ -27,7 +27,7 @@ export function SessionList({
   onEdit,
   onDelete,
 }: SessionListProps) {
-  const { user, role } = useAuth();
+  const { role } = useAuth();
   const isAdmin = role === 'admin';
 
   const getInitials = (name: string) => {
@@ -68,7 +68,7 @@ export function SessionList({
                     </Badge>
                     
                     <div className="flex items-center gap-1">
-                      <Button
+                      {!isAdmin && <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 transition-all opacity-0 group-hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -78,8 +78,8 @@ export function SessionList({
                         }}
                       >
                         <PenTool className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
+                      </Button>}
+                      {isAdmin && <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 transition-all hover:text-destructive opacity-0 group-hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -89,7 +89,7 @@ export function SessionList({
                         }}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                 </div>

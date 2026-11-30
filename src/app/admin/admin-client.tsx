@@ -1,79 +1,70 @@
 "use client";
 
-import { useState, useTransition, useEffect } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_BOOKERS, type Booker } from "@/lib/mock-data";
-import { saveBooker, deleteBooker, saveBookerPriority } from "@/app/actions";
-import { Trash2, Plus, ShieldCheck, Users, Lock, KeyRound, LogOut, ListOrdered } from "lucide-react";
+import { saveBooker, deleteBooker, authenticateAdminWithCode, getBookers, getSessions } from "@/app/actions";
+import { Trash2, Plus, ShieldCheck, Users, Lock, KeyRound } from "lucide-react";
+import { useAuth } from "@/context/auth-context";
+import type { Session } from "@/lib/types";
+import { DashboardClient } from "@/components/dashboard/dashboard-client";
 
-interface AdminClientProps {
-  initialBookers: Booker[];
-  initialPriorities: Record<string, number>;
-}
-
-const ADMIN_PASSWORD = "adminmphapp123";
-const AUTH_STORAGE_KEY = "mph_admin_authenticated";
-
-export function AdminClient({ initialBookers, initialPriorities }: AdminClientProps) {
+export function AdminClient() {
   const { toast } = useToast();
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const { role, login } = useAuth();
   const [enteredPassword, setEnteredPassword] = useState("");
   const [passwordError, setPasswordError] = useState(false);
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
-  const [bookers, setBookers] = useState<Booker[]>(initialBookers);
-  const [priorities, setPriorities] = useState<Record<string, number>>(initialPriorities);
+  const [bookers, setBookers] = useState<Booker[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [isLoadingData, setIsLoadingData] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem(AUTH_STORAGE_KEY);
-      if (stored === "true") {
-        setIsAuthenticated(true);
-      }
-    } catch {
-      // ignore
-    } finally {
-      setIsCheckingAuth(false);
-    }
-  }, []);
+    if (role !== 'admin') return;
+    let active = true;
+    setIsLoadingData(true);
+    Promise.all([getBookers(), getSessions()])
+      .then(([loadedBookers, loadedSessions]) => {
+        if (!active) return;
+        setBookers(loadedBookers);
+        setSessions(loadedSessions as Session[]);
+      })
+      .catch(() => {
+        if (active) toast({ variant: "destructive", title: "Could not load the admin workspace." });
+      })
+      .finally(() => {
+        if (active) setIsLoadingData(false);
+      });
+    return () => { active = false; };
+  }, [role, toast]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (enteredPassword === ADMIN_PASSWORD) {
-      setIsAuthenticated(true);
-      setPasswordError(false);
-      try {
-        sessionStorage.setItem(AUTH_STORAGE_KEY, "true");
-      } catch {
-        // ignore
+    try {
+      const authenticated = await authenticateAdminWithCode(enteredPassword);
+      if (!authenticated) {
+        setPasswordError(true);
+        toast({ variant: "destructive", title: "Access Denied", description: "Incorrect admin code. Please try again." });
+        return;
       }
+      login('admin');
+      setPasswordError(false);
       toast({
         title: "Access Granted",
-        description: "Welcome to the Admin Panel.",
+        description: "Welcome to the admin workspace.",
       });
-    } else {
+    } catch {
       setPasswordError(true);
       toast({
         variant: "destructive",
         title: "Access Denied",
-        description: "Incorrect password. Please try again.",
+        description: "Could not verify the admin code. Please try again.",
       });
-    }
-  };
-
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    setEnteredPassword("");
-    setPasswordError(false);
-    try {
-      sessionStorage.removeItem(AUTH_STORAGE_KEY);
-    } catch {
-      // ignore
     }
   };
 
@@ -114,34 +105,7 @@ export function AdminClient({ initialBookers, initialPriorities }: AdminClientPr
     });
   };
 
-  const handlePriorityChange = (booker: Booker, value: number) => {
-    const key = booker.email.trim().toLowerCase();
-    const previous = priorities[key] ?? 5;
-    setPriorities((current) => ({ ...current, [key]: value }));
-    startTransition(async () => {
-      try {
-        await saveBookerPriority(booker.email, value);
-        toast({ title: "Priority Saved", description: `${booker.name} is ranked ${value} of 10.` });
-      } catch {
-        setPriorities((current) => ({ ...current, [key]: previous }));
-        toast({ variant: "destructive", title: "Could not save priority", description: "Please try again." });
-      }
-    });
-  };
-
-  const allBookers = [...DEFAULT_BOOKERS, ...bookers].filter((booker, index, list) =>
-    list.findIndex((entry) => entry.email.trim().toLowerCase() === booker.email.trim().toLowerCase()) === index
-  ).sort((a, b) => a.name.localeCompare(b.name));
-
-  if (isCheckingAuth) {
-    return (
-      <div className="min-h-screen bg-white dark:bg-black flex items-center justify-center">
-        <div className="h-6 w-6 border-2 border-black dark:border-white border-t-transparent animate-spin" />
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
+  if (role !== 'admin') {
     return (
       <div className="min-h-screen bg-zinc-50 dark:bg-black text-black dark:text-white flex items-center justify-center p-4">
         <div className="w-full max-w-sm border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-6 sm:p-8 space-y-6 shadow-xl">
@@ -200,56 +164,9 @@ export function AdminClient({ initialBookers, initialPriorities }: AdminClientPr
           </div>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleLogout}
-          className="h-8 px-3 text-xs font-semibold rounded-none border-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-        >
-          <LogOut className="h-3.5 w-3.5 mr-1.5" />
-          Lock Panel
-        </Button>
       </div>
 
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        <section className="border border-zinc-200 dark:border-zinc-800">
-          <div className="border-b border-zinc-200 dark:border-zinc-800 px-5 py-3 bg-zinc-50 dark:bg-zinc-900 flex items-center gap-2">
-            <ListOrdered className="h-4 w-4" />
-            <span className="text-sm font-bold uppercase tracking-wider">Booking Priority</span>
-            <span className="ml-auto text-xs text-zinc-400 font-medium">1 = highest · 10 = lowest · ties allowed</span>
-          </div>
-          <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
-            {allBookers.map((booker) => {
-              const key = booker.email.trim().toLowerCase();
-              return (
-                <div key={key} className="flex items-center justify-between px-5 py-3 gap-4">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">{booker.name}</p>
-                    <p className="text-xs font-mono text-zinc-500 truncate">{booker.email}</p>
-                  </div>
-                  <label className="flex items-center gap-2 text-xs text-zinc-500 shrink-0">
-                    <span>Rank</span>
-                    <select
-                      aria-label={`Priority for ${booker.name}`}
-                      value={priorities[key] ?? 5}
-                      onChange={(event) => handlePriorityChange(booker, Number(event.target.value))}
-                      disabled={isPending}
-                      className="h-9 w-20 rounded-none border border-zinc-300 bg-white px-2 text-sm text-black dark:bg-black dark:text-white dark:border-zinc-700"
-                    >
-                      {Array.from({ length: 10 }, (_, index) => index + 1).map((rank) => (
-                        <option key={rank} value={rank}>{rank} / 10</option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              );
-            })}
-          </div>
-          <p className="px-5 py-3 text-xs text-zinc-500 border-t border-zinc-100 dark:border-zinc-800">
-            Priority is saved for future use and does not change booking behavior yet.
-          </p>
-        </section>
-
         {/* Add booker form */}
         <section className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
           <div className="border-b border-zinc-200 dark:border-zinc-800 px-5 py-3 bg-zinc-50 dark:bg-zinc-900 flex items-center gap-2">
@@ -338,6 +255,19 @@ export function AdminClient({ initialBookers, initialPriorities }: AdminClientPr
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
+          <div className="border-b border-zinc-200 dark:border-zinc-800 px-5 py-3 bg-zinc-50 dark:bg-zinc-900 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4" />
+            <span className="text-sm font-bold uppercase tracking-wider">Booking Calendar</span>
+            <span className="ml-auto text-xs text-zinc-500">Admin can remove bookings here</span>
+          </div>
+          {isLoadingData ? (
+            <div className="p-10 text-center text-sm text-zinc-500">Loading bookings…</div>
+          ) : (
+            <DashboardClient initialSessions={sessions} extraBookers={bookers} />
+          )}
         </section>
       </div>
     </div>

@@ -9,10 +9,17 @@ import { usePathname, useRouter } from 'next/navigation';
 import { SidebarProvider, SidebarInset } from './ui/sidebar';
 import { AppSidebar } from './layout/app-sidebar';
 import { AuthContext, type AuthContextType, type UserRole } from '@/context/auth-context';
+import { clearServerLogin } from '@/app/actions';
 
 const AUTH_KEY = 'mph_auth_status';
 const ROLE_KEY = 'mph_user_role';
 const PERSONAL_ID_KEY = 'mph_personal_id';
+const NOTIFICATION_VIEWER_KEY = 'mph_notification_viewer_id';
+const SERVER_AUTH_KEY = 'mph_server_auth_v1';
+
+function createNotificationViewerId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
@@ -27,20 +34,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const authStatus = sessionStorage.getItem(AUTH_KEY);
       const savedRole = sessionStorage.getItem(ROLE_KEY) as UserRole | null;
       let personalId = localStorage.getItem(PERSONAL_ID_KEY);
+      let notificationViewerId = sessionStorage.getItem(NOTIFICATION_VIEWER_KEY);
       
       if (!personalId) {
         personalId = Math.floor(100000 + Math.random() * 900000).toString();
         localStorage.setItem(PERSONAL_ID_KEY, personalId);
       }
+      if (!notificationViewerId) {
+        notificationViewerId = createNotificationViewerId();
+        sessionStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
+      }
 
-      if (authStatus === 'true' && savedRole) {
+      if (authStatus === 'true' && savedRole && sessionStorage.getItem(SERVER_AUTH_KEY) === 'true') {
         setIsAuthenticated(true);
         setRole(savedRole);
         setUser({
           name: savedRole === 'admin' ? 'Administrator' : 'Staff Member',
           email: savedRole === 'admin' ? 'admin@mph.com' : 'staff@mph.com',
-          personalId: personalId
+          personalId,
+          notificationViewerId,
         });
+      } else if (authStatus === 'true') {
+        sessionStorage.removeItem(AUTH_KEY);
+        sessionStorage.removeItem(ROLE_KEY);
+        sessionStorage.removeItem(SERVER_AUTH_KEY);
+        sessionStorage.removeItem(NOTIFICATION_VIEWER_KEY);
       }
     } catch (error) {
       // Storage not available
@@ -51,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (isLoading) return;
 
-    if (!isAuthenticated && pathname !== '/login') {
+    if (!isAuthenticated && pathname !== '/login' && pathname !== '/admin') {
       router.push('/login');
     } else if (isAuthenticated && pathname === '/login') {
       router.push('/dashboard');
@@ -67,19 +85,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     sessionStorage.setItem(AUTH_KEY, 'true');
     sessionStorage.setItem(ROLE_KEY, selectedRole);
+    sessionStorage.setItem(SERVER_AUTH_KEY, 'true');
+    const notificationViewerId = createNotificationViewerId();
+    sessionStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
     
     setIsAuthenticated(true);
     setRole(selectedRole);
     setUser({
       name: selectedRole === 'admin' ? 'Administrator' : 'Staff Member',
       email: selectedRole === 'admin' ? 'admin@mph.com' : 'staff@mph.com',
-      personalId: personalId
+      personalId,
+      notificationViewerId,
     });
   };
 
   const logout = () => {
+    void clearServerLogin().catch(() => undefined);
     sessionStorage.removeItem(AUTH_KEY);
     sessionStorage.removeItem(ROLE_KEY);
+    sessionStorage.removeItem(SERVER_AUTH_KEY);
+    sessionStorage.removeItem(NOTIFICATION_VIEWER_KEY);
     setIsAuthenticated(false);
     setRole(null);
     setUser(null);
@@ -87,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const isLoginPage = pathname === '/login';
+  const isAdminEntryPage = pathname === '/admin';
 
   if (isLoading) {
     return (
@@ -104,7 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ isAuthenticated, role, user, login, logout }}>
       {!isAuthenticated ? (
-        isLoginPage ? children : null
+        isLoginPage || isAdminEntryPage ? children : null
       ) : (
         <SidebarProvider defaultOpen={true}>
           <AppSidebar />

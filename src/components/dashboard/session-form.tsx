@@ -48,12 +48,11 @@ interface SessionFormProps {
   onSave?: (session: Session) => Promise<{
     notificationSent?: boolean;
     notificationError?: string;
+    error?: string;
     conflicts?: Array<{ session: Session; email: string }>;
-    removedSessionIds?: string[];
   } | void> | void;
   /** Extra bookers added via the admin panel (merged with the default list) */
   extraBookers?: Booker[];
-  priorities: Record<string, number>;
 }
 
 interface ConflictData {
@@ -61,8 +60,6 @@ interface ConflictData {
   mockEmail: string;
   requestedTime: string;
   requestedDate: Date;
-  existingPriority: number;
-  requestedPriority: number;
 }
 
 const formSchema = z.object({
@@ -82,7 +79,6 @@ export function SessionForm({
   sessions,
   onSave,
   extraBookers = [],
-  priorities,
 }: SessionFormProps) {
   const { toast } = useToast();
   const [conflictData, setConflictData] = useState<ConflictData | null>(null);
@@ -96,11 +92,6 @@ export function SessionForm({
       (eb) => !DEFAULT_BOOKERS.some((db) => db.name.toLowerCase() === eb.name.toLowerCase())
     ),
   ].sort((a, b) => a.name.localeCompare(b.name));
-
-  const getPriority = (name: string) => {
-    const person = allBookers.find((booker) => booker.name.trim().toLowerCase() === name.trim().toLowerCase());
-    return person ? priorities[person.email.trim().toLowerCase()] ?? 5 : 5;
-  };
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -193,10 +184,7 @@ export function SessionForm({
       return newStart < existingEnd && newEnd > existingStart;
     });
 
-    const requestPriority = getPriority(values.teacherName);
-    const blockingConflict = conflictingSessions.find((existingSession) =>
-      requestPriority >= getPriority(existingSession.teacherName)
-    );
+    const blockingConflict = conflictingSessions[0];
 
     if (blockingConflict) {
       // Resolve real email: check allBookers list first, then fall back
@@ -210,15 +198,13 @@ export function SessionForm({
         mockEmail,
         requestedTime: `${values.startTime} - ${values.endTime}`,
         requestedDate: values.date,
-        existingPriority: getPriority(blockingConflict.teacherName),
-        requestedPriority: requestPriority,
       });
       setShowConflictPopup(true);
 
       toast({
         variant: "destructive",
         title: "Booking Conflict",
-        description: `Slot is reserved by ${blockingConflict.teacherName}, whose priority is equal or higher. Contact details shown.`,
+        description: `Slot is already reserved by ${blockingConflict.teacherName}. Contact details shown.`,
       });
       return;
     }
@@ -232,6 +218,11 @@ export function SessionForm({
     const saveResult = onSave ? await onSave(sessionData) : undefined;
     const notificationStatus = saveResult && typeof saveResult === "object" ? saveResult : undefined;
 
+    if (notificationStatus?.error) {
+      toast({ variant: "destructive", title: "Booking not saved", description: notificationStatus.error });
+      return;
+    }
+
     if (notificationStatus?.conflicts?.length) {
       const blocked = notificationStatus.conflicts[0];
       setConflictData({
@@ -239,21 +230,19 @@ export function SessionForm({
         mockEmail: blocked.email,
         requestedTime: `${values.startTime} - ${values.endTime}`,
         requestedDate: values.date,
-        existingPriority: getPriority(blocked.session.teacherName),
-        requestedPriority: requestPriority,
       });
       setShowConflictPopup(true);
       toast({
         variant: "destructive",
         title: "Booking Conflict",
-        description: `Slot is reserved by ${blocked.session.teacherName}, whose priority is equal or higher. Contact details shown.`,
+        description: `Slot is already reserved by ${blocked.session.teacherName}. Contact details shown.`,
       });
       return;
     }
 
     toast({
       title: session ? "Session Updated" : "Session Created",
-      description: notificationStatus?.notificationError || `The session "${values.programName}" has been saved successfully.${notificationStatus?.removedSessionIds?.length ? ` It replaced ${notificationStatus.removedSessionIds.length} lower-priority booking(s).` : ""}${notificationStatus?.notificationSent ? " Notification email sent." : ""}`,
+      description: notificationStatus?.notificationError || `The session "${values.programName}" has been saved successfully.${notificationStatus?.notificationSent ? " Notification email sent." : ""}`,
       variant: "default",
     });
     setIsOpen(false);
@@ -312,9 +301,6 @@ export function SessionForm({
                     </span>
                   </div>
                 </div>
-                <p className="border-t border-zinc-200 dark:border-zinc-800 pt-2 text-[11px] text-zinc-600 dark:text-zinc-300">
-                  Priority rank: <strong>{conflictData.existingPriority}</strong> for {conflictData.existingSession.teacherName} and <strong>{conflictData.requestedPriority}</strong> for this booking. Lower numbers rank higher; equal ranks need a schedule change.
-                </p>
               </div>
 
               <div className="space-y-2">

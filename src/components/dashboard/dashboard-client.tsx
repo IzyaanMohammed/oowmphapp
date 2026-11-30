@@ -30,11 +30,10 @@ import type { Booker } from "@/lib/mock-data";
 interface DashboardClientProps {
   initialSessions: Session[];
   extraBookers?: Booker[];
-  priorities: Record<string, number>;
 }
 
 
-function DashboardContent({ initialSessions, extraBookers = [], priorities }: DashboardClientProps) {
+function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClientProps) {
 
   const { user, role } = useAuth();
   const searchParams = useSearchParams();
@@ -124,15 +123,14 @@ function DashboardContent({ initialSessions, extraBookers = [], priorities }: Da
     const saved = result.session;
     if (saved && saved.id) {
       setSessions(prev => {
-        const withoutOverridden = prev.filter(s => !result.removedSessionIds?.includes(s.id));
-        const index = withoutOverridden.findIndex(s => s.id === saved.id);
+        const index = prev.findIndex(s => s.id === saved.id);
         const savedSession = { ...saved, date: new Date(saved.date) } as any;
         if (index >= 0) {
-          const updated = [...withoutOverridden];
+          const updated = [...prev];
           updated[index] = savedSession;
           return updated;
         }
-        return [savedSession, ...withoutOverridden];
+        return [savedSession, ...prev];
       });
     }
     return result;
@@ -140,8 +138,8 @@ function DashboardContent({ initialSessions, extraBookers = [], priorities }: Da
 
   const onDeleteSession = async (id: string) => {
     if (!window.confirm("Delete this session?")) return;
-    setSessions(prev => prev.filter(s => s.id !== id));
     await deleteSession(id);
+    setSessions(prev => prev.filter(s => s.id !== id));
   };
 
   const handleDownloadReport = () => {
@@ -215,10 +213,12 @@ function DashboardContent({ initialSessions, extraBookers = [], priorities }: Da
                   <Download className="mr-2 h-3.5 w-3.5" />
                   Generate Report
                 </Button>
-                <Button onClick={handleAddNew} className="h-9 px-4 bg-black hover:bg-zinc-800 text-white font-semibold text-xs rounded-none shadow-none transition-all border border-black">
-                  <PlusCircle className="mr-2 h-3.5 w-3.5" />
-                  New Entry
-                </Button>
+                {!isAdmin && (
+                  <Button onClick={handleAddNew} className="h-9 px-4 bg-black hover:bg-zinc-800 text-white font-semibold text-xs rounded-none shadow-none transition-all border border-black">
+                    <PlusCircle className="mr-2 h-3.5 w-3.5" />
+                    New Entry
+                  </Button>
+                )}
               </div>
             </div>
 
@@ -288,7 +288,6 @@ function DashboardContent({ initialSessions, extraBookers = [], priorities }: Da
           sessions={sessions}
           onSave={onSaveSession}
           extraBookers={extraBookers}
-          priorities={priorities}
           key={selectedSession?.id ? `edit-${selectedSession.id}` : `new-${date ? date.toISOString() : 'default'}`}
         />
 

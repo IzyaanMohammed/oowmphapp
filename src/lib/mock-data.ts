@@ -61,7 +61,7 @@ export const DEFAULT_BOOKERS: Booker[] = [
   { name: 'Mahmadul Haque',          email: 'mahmudul.h_oow@gemsedu.com' },
   { name: 'Lavina Chauhan',          email: 'lavina.c_oow@gemsedu.com' },
   { name: 'Herman Gomes',            email: 'herman.g_oow@gemsedu.com' },
-  { name: 'Farha A.',                email: 'FARHA.A_oow@gemsedu.com' },
+  { name: 'Farha Shaikh',            email: 'FARHA.A_oow@gemsedu.com' },
   { name: 'Betty Antony',            email: 'BETTY.A_oow@gemsedu.com' },
   { name: 'Anjuli Murthy',           email: 'anjuli.m1_oow@gemsedu.com' },
   { name: 'Anitha Nair',             email: 'ANITHA.N_oow@gemsedu.com' },

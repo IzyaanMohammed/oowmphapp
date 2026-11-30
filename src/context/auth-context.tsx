@@ -12,6 +12,7 @@ export interface AuthContextType {
     email: string; 
     photoURL?: string;
     personalId: string;
+    notificationViewerId: string;
   } | null;
   login: (role: UserRole) => void;
   logout: () => void;

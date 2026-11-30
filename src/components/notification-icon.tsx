@@ -1,150 +1,179 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Bell, Megaphone, Clock, CalendarCheck } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
+import { useEffect, useState } from "react";
+import { Bell, Megaphone, CalendarCheck, Check } from "lucide-react";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { getBulletins, getSessions } from "@/app/actions";
-import { formatDistanceToNow } from "date-fns";
-import type { Announcement } from "@/lib/types";
-import { useRouter } from "next/navigation";
+import { format, formatDistanceToNow } from "date-fns";
+import { useAuth } from "@/context/auth-context";
 
+type NotificationDetail = { label: string; value: string };
 type CombinedNotification = {
-    id: string;
-    type: 'bulletin' | 'booking';
-    title: string;
-    message: string;
-    createdAt: Date;
+  id: string;
+  type: "bulletin" | "booking";
+  title: string;
+  createdAt: Date;
+  details: NotificationDetail[];
 };
 
 export function NotificationIcon() {
   const [notifications, setNotifications] = useState<CombinedNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const router = useRouter();
-
-  const fetchAll = async () => {
-    try {
-      const [bulletins, sessions] = await Promise.all([
-          getBulletins(),
-          getSessions()
-      ]);
-
-      const combined: CombinedNotification[] = [
-          ...bulletins.map((b: any) => ({
-              id: b.id,
-              type: 'bulletin' as const,
-              title: b.title,
-              message: b.message,
-              createdAt: new Date(b.createdAt)
-          })),
-          ...sessions.map((s: any) => ({
-              id: s.id,
-              type: 'booking' as const,
-              title: "New Booking",
-              message: `${s.programName} - ${s.teacherName}`,
-              createdAt: new Date(s.createdAt || s.date)
-          }))
-      ];
-
-      const sorted = combined.sort((a, b) => 
-          b.createdAt.getTime() - a.createdAt.getTime()
-      ).slice(0, 10);
-      
-      setNotifications(sorted);
-      
-      const lastRead = localStorage.getItem('mph_notifications_last_read') || '0';
-      const unread = sorted.filter((n) => 
-          n.createdAt.getTime() > parseInt(lastRead)
-      ).length;
-      
-      setUnreadCount(unread);
-    } catch (err) {
-      console.error("Notification sync error:", err);
-    }
-  };
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
+  const [isOpen, setIsOpen] = useState(false);
+  const { user } = useAuth();
+  const storageKey = user?.notificationViewerId
+    ? `mph_notifications_read_${user.notificationViewerId}`
+    : null;
 
   useEffect(() => {
-    fetchAll();
+    if (!storageKey) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
+      setReadIds(new Set(Array.isArray(stored) ? stored : []));
+    } catch {
+      setReadIds(new Set());
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    let active = true;
+    const fetchAll = async () => {
+      try {
+        const [bulletins, sessions] = await Promise.all([getBulletins(), getSessions()]);
+        const combined: CombinedNotification[] = [
+          ...bulletins.map((bulletin: any) => ({
+            id: `bulletin-${bulletin.id}`,
+            type: "bulletin" as const,
+            title: bulletin.title,
+            createdAt: new Date(bulletin.createdAt || bulletin.updatedAt || Date.now()),
+            details: [
+              { label: "Announcement", value: bulletin.message || "No message provided." },
+              { label: "Posted by", value: bulletin.authorName || "Staff" },
+            ],
+          })),
+          ...sessions.map((session: any) => ({
+            id: `booking-${session.id}`,
+            type: "booking" as const,
+            title: session.programName || "Booking",
+            createdAt: new Date(session.createdAt || session.date),
+            details: [
+              { label: "Date", value: format(new Date(session.date), "PPP") },
+              { label: "Time", value: `${session.startTime} – ${session.endTime}` },
+              { label: "Teacher", value: session.teacherName || "Not specified" },
+              { label: "Booked by", value: session.bookedByName || session.teacherName || "Not specified" },
+              { label: "Details", value: session.notes?.trim() || "No additional details provided." },
+            ],
+          })),
+        ].sort((first, second) => second.createdAt.getTime() - first.createdAt.getTime());
+
+        if (active) setNotifications(combined);
+      } catch (error) {
+        console.error("Notification sync error:", error);
+      }
+    };
+
+    void fetchAll();
     const interval = setInterval(fetchAll, 15000);
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
-  const handleOpen = () => {
-    setUnreadCount(0);
-    localStorage.setItem('mph_notifications_last_read', Date.now().toString());
+  const markAsRead = (notificationId: string) => {
+    setReadIds((current) => {
+      const next = new Set(current);
+      next.add(notificationId);
+      try {
+        if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify([...next]));
+      } catch {
+        // The read marker remains available for this page session.
+      }
+      return next;
+    });
   };
 
-  const handleNotificationClick = (n: CombinedNotification) => {
-    const tab = n.type === 'bulletin' ? 'announcements' : 'sessions';
-    router.push(`/dashboard?tab=${tab}&highlight=${n.id}`);
-  };
+  const unreadCount = notifications.filter((notification) => !readIds.has(notification.id)).length;
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && handleOpen()}>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative hover:bg-primary/10 transition-colors h-10 w-10 rounded-xl">
-          <Bell className="h-5 w-5" />
-          {unreadCount > 0 && (
-            <Badge 
-              className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 bg-primary text-white border-2 border-background animate-bounce"
-            >
-              {unreadCount}
-            </Badge>
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80 p-2 shadow-2xl border-primary/10 backdrop-blur-xl bg-card/95">
-        <DropdownMenuLabel className="flex items-center justify-between px-2 py-1.5">
-          <span className="font-bold text-base tracking-tight">Activity Feed</span>
-          <Badge variant="outline" className="text-[10px] font-black uppercase tracking-widest text-primary border-primary/20">System Live</Badge>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator className="bg-primary/5" />
-        
-        {notifications.length === 0 ? (
-          <div className="py-10 text-center text-muted-foreground italic text-sm">
-            No recent activity detected.
-          </div>
-        ) : (
-          <div className="max-h-[450px] overflow-y-auto pr-1">
-            {notifications.map((n) => (
-              <DropdownMenuItem 
-                key={n.id} 
-                className="flex flex-col items-start gap-1 p-3 cursor-pointer focus:bg-primary/5 rounded-xl mb-2 border border-transparent hover:border-primary/10 transition-all"
-                onClick={() => handleNotificationClick(n)}
-              >
-                <div className="flex items-center gap-3 w-full">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
-                      n.type === 'bulletin' ? 'bg-primary/10 text-primary' : 'bg-green-500/10 text-green-600'
-                  }`}>
-                    {n.type === 'bulletin' ? <Megaphone className="h-4 w-4" /> : <CalendarCheck className="h-4 w-4" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between w-full">
-                        <span className="font-bold text-sm truncate">{n.title}</span>
-                        <span className="text-[9px] font-bold text-muted-foreground uppercase">{n.type}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
-                        {n.message}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 pl-11 text-[10px] text-muted-foreground/60 font-bold uppercase tracking-tight">
-                  <Clock className="h-3 w-3" />
-                  {formatDistanceToNow(n.createdAt, { addSuffix: true })}
-                </div>
-              </DropdownMenuItem>
-            ))}
-          </div>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Open notifications"
+        onClick={() => setIsOpen(true)}
+        className="relative hover:bg-primary/10 transition-colors h-10 w-10 rounded-xl"
+      >
+        <Bell className="h-5 w-5" />
+        {unreadCount > 0 && (
+          <Badge className="absolute -top-1 -right-1 h-5 min-w-5 flex items-center justify-center p-0 bg-primary text-white border-2 border-background">
+            {unreadCount}
+          </Badge>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Button>
+
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">Notifications</DialogTitle>
+            <DialogDescription>
+              Full booking and announcement details. Read markers are private to this login and do not hide items from anyone else.
+            </DialogDescription>
+          </DialogHeader>
+
+          {notifications.length === 0 ? (
+            <div className="py-12 text-center text-sm text-muted-foreground">No notifications yet.</div>
+          ) : (
+            <div className="space-y-3">
+              {notifications.map((notification) => {
+                const isRead = readIds.has(notification.id);
+                return (
+                  <article
+                    key={notification.id}
+                    className={`rounded-xl border p-4 ${isRead ? "border-border bg-card" : "border-primary/30 bg-primary/[0.03]"}`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className={`mt-0.5 rounded-lg p-2 ${notification.type === "bulletin" ? "bg-primary/10 text-primary" : "bg-green-500/10 text-green-600"}`}>
+                          {notification.type === "bulletin" ? <Megaphone className="h-4 w-4" /> : <CalendarCheck className="h-4 w-4" />}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold">{notification.title}</h3>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {notification.type === "bulletin" ? "Announcement" : "Booking"} · {formatDistanceToNow(notification.createdAt, { addSuffix: true })}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={isRead}
+                        onClick={() => markAsRead(notification.id)}
+                        className="shrink-0"
+                      >
+                        <Check className="mr-1.5 h-4 w-4" />
+                        {isRead ? "Read" : "Mark read"}
+                      </Button>
+                    </div>
+
+                    <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+                      {notification.details.map((detail) => (
+                        <div key={detail.label} className="min-w-0 rounded-lg bg-muted/50 p-3">
+                          <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{detail.label}</dt>
+                          <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{detail.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

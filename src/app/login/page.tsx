@@ -9,9 +9,7 @@ import { Logo } from "@/components/icons";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/context/auth-context";
 import { ArrowRight, Lock } from "lucide-react";
-
-const STAFF_CODE = "MPH-2026";
-const ADMIN_CODE = "ADMIN123";
+import { authenticateWithCode } from "@/app/actions";
 
 export default function LoginPage() {
   const [code, setCode] = useState("");
@@ -20,19 +18,22 @@ export default function LoginPage() {
   const { login } = useAuth();
   const { toast } = useToast();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
-    if (code === ADMIN_CODE) {
-      login('admin');
-      toast({ title: "Authorized", description: "Administrative session established." });
+    try {
+      const role = await authenticateWithCode(code);
+      if (!role) {
+        toast({ variant: "destructive", title: "Invalid Key", description: "The provided security key is not recognized." });
+        setIsLoading(false);
+        return;
+      }
+
+      login(role);
+      toast({ title: "Authorized", description: role === 'admin' ? "Administrative session established." : "Staff session established." });
       router.push("/dashboard");
-    } else if (code === STAFF_CODE) {
-      login('staff');
-      toast({ title: "Authorized", description: "Staff session established." });
-      router.push("/dashboard");
-    } else {
+    } catch {
       toast({ variant: "destructive", title: "Invalid Key", description: "The provided security key is not recognized." });
       setIsLoading(false);
     }

@@ -4,9 +4,48 @@ import { readDb, writeDb } from '@/lib/db';
 import { v4 as uuidv4 } from 'uuid';
 import { revalidatePath } from 'next/cache';
 import { Resend } from 'resend';
+import { cookies } from 'next/headers';
 import { DEFAULT_BOOKERS, getEmailForBookerName } from '@/lib/mock-data';
 
-const BOOKING_NOTIFICATION_TO = ['izyaankaka11@gmail.com', 'bachu.m_oow@gemsedu.com'];
+const BOOKING_NOTIFICATION_TO = [
+  'bachu.m_oow@gemsedu.com',
+  'zenu.m_oow@gemsedu.com',
+  'nikhil.o_oow@gemsedu.com',
+];
+const ROLE_COOKIE = 'mph_authenticated_role';
+const STAFF_CODE = 'MPH-2026';
+
+async function setAuthenticatedRole(role: 'staff' | 'admin') {
+  const cookieStore = await cookies();
+  cookieStore.set(ROLE_COOKIE, role, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 60 * 60 * 24 * 7,
+  });
+}
+
+export async function authenticateWithCode(code: string): Promise<'staff' | null> {
+  if (code !== STAFF_CODE) return null;
+  await setAuthenticatedRole('staff');
+  return 'staff';
+}
+
+export async function authenticateAdminWithCode(code: string): Promise<boolean> {
+  if (code !== 'adminmphapp123') return false;
+  await setAuthenticatedRole('admin');
+  return true;
+}
+
+export async function clearServerLogin() {
+  const cookieStore = await cookies();
+  cookieStore.delete(ROLE_COOKIE);
+}
+
+async function getAuthenticatedRole() {
+  return (await cookies()).get(ROLE_COOKIE)?.value;
+}
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({
@@ -14,7 +53,7 @@ function escapeHtml(value: string) {
   })[character]!);
 }
 
-function getBookerEmail(name: string, customBookers: any[]) {
+function getBookerContactEmail(name: string, customBookers: any[]) {
   const normalizedName = name.trim().toLowerCase();
   return [ ...DEFAULT_BOOKERS, ...customBookers ].find(
     (booker: any) => booker.name.trim().toLowerCase() === normalizedName
@@ -39,11 +78,22 @@ function timesOverlap(first: any, second: any) {
 }
 
 export async function getSessions() {
+  if (!['staff', 'admin'].includes((await getAuthenticatedRole()) ?? '')) return [];
   const db = await readDb();
   return db.sessions;
 }
 
 export async function saveSession(session: any) {
+  const role = await getAuthenticatedRole();
+  if (role !== 'staff') {
+    return {
+      session: null,
+      conflicts: [],
+      notificationSent: false,
+      error: role === 'admin' ? 'Admin accounts can manage bookings but cannot create or edit them.' : 'Please log in again to book a session.',
+    };
+  }
+
   const db = await readDb();
   const isTempId = !session.id || String(session.id).startsWith('local-');
   const targetId = isTempId ? uuidv4() : session.id;
@@ -56,35 +106,23 @@ export async function saveSession(session: any) {
   };
 
   const isNewBooking = index === -1;
-  const incomingPriority = db.bookerPriorities?.[getBookerEmail(sessionToSave.teacherName, db.bookers).toLowerCase()] ?? 5;
   const overlappingBookings = db.sessions.filter((existing: any) =>
     existing.id !== targetId
     && getBookingDateKey(existing.date) === getBookingDateKey(sessionToSave.date)
     && timesOverlap(existing, sessionToSave)
   );
-  const blockingBookings = overlappingBookings.filter((existing: any) => {
-    const existingPriority = db.bookerPriorities?.[getBookerEmail(existing.teacherName, db.bookers).toLowerCase()] ?? 5;
-    return incomingPriority >= existingPriority;
-  });
-
-  if (blockingBookings.length > 0) {
+  if (overlappingBookings.length > 0) {
     return {
       session: null,
-      conflicts: blockingBookings.map((existing: any) => ({
+      conflicts: overlappingBookings.map((existing: any) => ({
         session: existing,
-        email: getBookerEmail(existing.teacherName, db.bookers),
+        email: getBookerContactEmail(existing.teacherName, db.bookers),
       })),
       notificationSent: false,
       notificationError: undefined,
-      removedSessionIds: [],
     };
   }
 
-  const removedSessionIds = overlappingBookings.map((booking: any) => booking.id);
-  if (removedSessionIds.length > 0) {
-    const overriddenIds = new Set(removedSessionIds);
-    db.sessions = db.sessions.filter((existing: any) => !overriddenIds.has(existing.id));
-  }
   const savedIndex = db.sessions.findIndex((existing: any) => existing.id === targetId);
   if (savedIndex > -1) {
     db.sessions[savedIndex] = sessionToSave;
@@ -102,12 +140,6 @@ export async function saveSession(session: any) {
     const resend = new Resend(process.env.RESEND_API_KEY);
     const date = new Date(sessionToSave.date);
     const details = sessionToSave.notes?.trim() || 'No additional details provided.';
-    const overriddenDetails = overlappingBookings.map((oldBooking: any) => {
-      const oldDate = new Date(oldBooking.date).toLocaleDateString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'full' });
-      return `
-      <li><strong>${escapeHtml(oldBooking.teacherName)}</strong>: ${escapeHtml(oldBooking.programName)} — ${escapeHtml(oldDate)}, ${escapeHtml(oldBooking.startTime)}–${escapeHtml(oldBooking.endTime)}.
-      Booked by: ${escapeHtml(oldBooking.bookedByName || oldBooking.teacherName)}.<br/>Previous details: ${escapeHtml(oldBooking.notes?.trim() || 'None provided.')}</li>`;
-    }).join('');
     const html = `
       <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#18181b">
         <h1 style="font-size:22px">${isNewBooking ? 'New booking' : 'Booking updated'}: ${escapeHtml(sessionToSave.programName || 'Untitled booking')}</h1>
@@ -116,17 +148,12 @@ export async function saveSession(session: any) {
         <p><strong>Teacher:</strong> ${escapeHtml(sessionToSave.teacherName)}</p>
         <p><strong>Booked by:</strong> ${escapeHtml(sessionToSave.bookedByName || sessionToSave.teacherName)}</p>
         <p><strong>Details:</strong><br/>${escapeHtml(details).replace(/\n/g, '<br/>')}</p>
-        ${overlappingBookings.length ? `<h2 style="font-size:17px">Replaced lower-priority booking(s)</h2><ul>${overriddenDetails}</ul>` : ''}
       </div>`;
     const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
     const fromName = process.env.RESEND_FROM_NAME || 'MPH Booking Central';
-    const displacedEmails = overlappingBookings.map((oldBooking: any) => getBookerEmail(oldBooking.teacherName, db.bookers));
-    const bcc = [...new Set(displacedEmails.map((email: string) => email.trim().toLowerCase()))]
-      .filter((email) => !BOOKING_NOTIFICATION_TO.includes(email));
     const { error } = await resend.emails.send({
       from: `${fromName} <${fromEmail}>`,
       to: BOOKING_NOTIFICATION_TO,
-      ...(bcc.length ? { bcc } : {}),
       subject: isNewBooking ? 'New MPH booking notification' : 'MPH booking updated',
       html,
     });
@@ -137,10 +164,13 @@ export async function saveSession(session: any) {
     notificationError = 'Booking saved, but the notification email could not be sent.';
   }
 
-  return { session: sessionToSave, notificationSent, notificationError, removedSessionIds, conflicts: [] };
+  return { session: sessionToSave, notificationSent, notificationError, conflicts: [] };
 }
 
 export async function deleteSession(id: string) {
+  if (await getAuthenticatedRole() !== 'admin') {
+    throw new Error('Only administrators can delete bookings.');
+  }
   const db = await readDb();
   db.sessions = db.sessions.filter((s: any) => s.id !== id);
   await writeDb(db);
@@ -220,6 +250,9 @@ export async function deleteNote(id: string) {
 }
 
 export async function clearDatabase() {
+  if (await getAuthenticatedRole() !== 'admin') {
+    throw new Error('Only administrators can clear the booking database.');
+  }
   const db = await readDb();
   db.sessions = [];
   db.bulletins = [];
@@ -231,27 +264,15 @@ export async function clearDatabase() {
 // ── Booker management (admin panel) ─────────────────────────────────────────
 
 export async function getBookers() {
+  if (!['staff', 'admin'].includes((await getAuthenticatedRole()) ?? '')) return [];
   const db = await readDb();
   return db.bookers ?? [];
 }
 
-export async function getBookerPriorities() {
-  const db = await readDb();
-  return db.bookerPriorities ?? {};
-}
-
-export async function saveBookerPriority(email: string, priority: number) {
-  if (!Number.isInteger(priority) || priority < 1 || priority > 10) {
-    throw new Error('Priority must be a whole number from 1 to 10.');
-  }
-  const db = await readDb();
-  db.bookerPriorities ??= {};
-  db.bookerPriorities[email.trim().toLowerCase()] = priority;
-  await writeDb(db);
-  revalidatePath('/admin');
-}
-
 export async function saveBooker(booker: { id?: string; name: string; email: string }) {
+  if (await getAuthenticatedRole() !== 'admin') {
+    throw new Error('Only administrators can manage bookers.');
+  }
   const db = await readDb();
   if (!db.bookers) db.bookers = [];
 
@@ -275,6 +296,9 @@ export async function saveBooker(booker: { id?: string; name: string; email: str
 }
 
 export async function deleteBooker(id: string) {
+  if (await getAuthenticatedRole() !== 'admin') {
+    throw new Error('Only administrators can manage bookers.');
+  }
   const db = await readDb();
   if (!db.bookers) db.bookers = [];
   db.bookers = db.bookers.filter((b: any) => b.id !== id);
