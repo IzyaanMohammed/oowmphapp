@@ -30,10 +30,11 @@ import type { Booker } from "@/lib/mock-data";
 interface DashboardClientProps {
   initialSessions: Session[];
   extraBookers?: Booker[];
+  priorities: Record<string, number>;
 }
 
 
-function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClientProps) {
+function DashboardContent({ initialSessions, extraBookers = [], priorities }: DashboardClientProps) {
 
   const { user, role } = useAuth();
   const searchParams = useSearchParams();
@@ -117,20 +118,22 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
       bookedByName: user?.name || sessionData.teacherName,
     };
 
-    setSessions(prev => {
-      const index = prev.findIndex(s => s.id === sessionData.id);
-      if (index > -1) {
-        const updated = [...prev];
-        updated[index] = { ...sessionData };
-        return updated;
-      }
-      return [{ ...sessionData }, ...prev];
-    });
-
     const result = await saveSession(sessionToSave);
+    if (result.conflicts?.length) return result;
+
     const saved = result.session;
     if (saved && saved.id) {
-      setSessions(prev => prev.map(s => s.id === sessionData.id ? { ...saved, date: new Date(saved.date) } as any : s));
+      setSessions(prev => {
+        const withoutOverridden = prev.filter(s => !result.removedSessionIds?.includes(s.id));
+        const index = withoutOverridden.findIndex(s => s.id === saved.id);
+        const savedSession = { ...saved, date: new Date(saved.date) } as any;
+        if (index >= 0) {
+          const updated = [...withoutOverridden];
+          updated[index] = savedSession;
+          return updated;
+        }
+        return [savedSession, ...withoutOverridden];
+      });
     }
     return result;
   };
@@ -285,6 +288,7 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
           sessions={sessions}
           onSave={onSaveSession}
           extraBookers={extraBookers}
+          priorities={priorities}
           key={selectedSession?.id ? `edit-${selectedSession.id}` : `new-${date ? date.toISOString() : 'default'}`}
         />
 
