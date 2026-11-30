@@ -45,7 +45,7 @@ interface SessionFormProps {
   session: Session | null;
   selectedDate?: Date;
   sessions: Session[];
-  onSave?: (session: Session) => void;
+  onSave?: (session: Session) => Promise<{ notificationSent?: boolean; notificationError?: string } | void> | void;
   /** Extra bookers added via the admin panel (merged with the default list) */
   extraBookers?: Booker[];
 }
@@ -143,7 +143,7 @@ export function SessionForm({
     return (isNaN(h) ? 0 : h) * 60 + (isNaN(m) ? 0 : m);
   };
 
-  const onSubmit = (values: z.infer<typeof formSchema>) => {
+  const onSubmit = async (values: z.infer<typeof formSchema>) => {
     const newStart = toMinutes(values.startTime);
     const newEnd = toMinutes(values.endTime);
 
@@ -208,11 +208,13 @@ export function SessionForm({
       date: values.date,
     };
 
-    if (onSave) onSave(sessionData);
+    const saveResult = onSave ? await onSave(sessionData) : undefined;
+    const notificationStatus = saveResult && typeof saveResult === "object" ? saveResult : undefined;
 
     toast({
       title: session ? "Session Updated" : "Session Created",
-      description: `The session "${values.programName}" has been saved successfully.`,
+      description: notificationStatus?.notificationError || `The session "${values.programName}" has been saved successfully.${notificationStatus?.notificationSent ? " Notification email sent." : ""}`,
+      variant: "default",
     });
     setIsOpen(false);
   };

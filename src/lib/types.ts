@@ -11,6 +11,7 @@ export type Session = {
   programName: string;
   teacherId?: string; // This is now optional as we don't have a user system
   teacherName: string; // The name of the teacher for display
+  bookedByName?: string;
   date: Date;
   startTime: string; // "HH:MM"
   endTime: string; // "HH:MM"

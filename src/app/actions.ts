@@ -3,6 +3,15 @@
 import { readDb, writeDb } from '@/lib/db';
 import { v4 as uuidv4 } from 'uuid';
 import { revalidatePath } from 'next/cache';
+import { Resend } from 'resend';
+
+const BOOKING_NOTIFICATION_TO = 'bachu.m_oow@gemsedu.com';
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[character]!);
+}
 
 export async function getSessions() {
   const db = await readDb();
@@ -22,6 +31,7 @@ export async function saveSession(session: any) {
     updatedAt: new Date().toISOString(),
   };
 
+  const isNewBooking = index === -1;
   if (index > -1) {
     db.sessions[index] = sessionToSave;
   } else {
@@ -30,7 +40,41 @@ export async function saveSession(session: any) {
   
   await writeDb(db);
   revalidatePath('/dashboard');
-  return sessionToSave;
+
+  let notificationSent = false;
+  let notificationError: string | undefined;
+  if (isNewBooking) {
+    try {
+      if (!process.env.RESEND_API_KEY) throw new Error('Email service is not configured.');
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const date = new Date(sessionToSave.date);
+      const details = sessionToSave.notes?.trim() || 'No additional details provided.';
+      const html = `
+        <div style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#18181b">
+          <h1 style="font-size:22px">New booking: ${escapeHtml(sessionToSave.programName || 'Untitled booking')}</h1>
+          <p><strong>Date:</strong> ${escapeHtml(date.toLocaleDateString('en-GB', { timeZone: 'Asia/Dubai', dateStyle: 'full' }))}</p>
+          <p><strong>Time:</strong> ${escapeHtml(sessionToSave.startTime)} – ${escapeHtml(sessionToSave.endTime)}</p>
+          <p><strong>Teacher:</strong> ${escapeHtml(sessionToSave.teacherName)}</p>
+          <p><strong>Booked by:</strong> ${escapeHtml(sessionToSave.bookedByName || sessionToSave.teacherName)}</p>
+          <p><strong>Details:</strong><br/>${escapeHtml(details).replace(/\n/g, '<br/>')}</p>
+        </div>`;
+      const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
+      const fromName = process.env.RESEND_FROM_NAME || 'MPH Booking Central';
+      const { error } = await resend.emails.send({
+        from: `${fromName} <${fromEmail}>`,
+        to: [BOOKING_NOTIFICATION_TO],
+        subject: 'New MPH booking notification',
+        html,
+      });
+      if (error) throw new Error(error.message);
+      notificationSent = true;
+    } catch (error) {
+      console.error('[Booking notification failed]', error);
+      notificationError = 'Booking saved, but the notification email could not be sent.';
+    }
+  }
+
+  return { session: sessionToSave, notificationSent, notificationError };
 }
 
 export async function deleteSession(id: string) {
@@ -126,6 +170,22 @@ export async function clearDatabase() {
 export async function getBookers() {
   const db = await readDb();
   return db.bookers ?? [];
+}
+
+export async function getBookerPriorities() {
+  const db = await readDb();
+  return db.bookerPriorities ?? {};
+}
+
+export async function saveBookerPriority(email: string, priority: number) {
+  if (!Number.isInteger(priority) || priority < 1 || priority > 10) {
+    throw new Error('Priority must be a whole number from 1 to 10.');
+  }
+  const db = await readDb();
+  db.bookerPriorities ??= {};
+  db.bookerPriorities[email.trim().toLowerCase()] = priority;
+  await writeDb(db);
+  revalidatePath('/admin');
 }
 
 export async function saveBooker(booker: { id?: string; name: string; email: string }) {

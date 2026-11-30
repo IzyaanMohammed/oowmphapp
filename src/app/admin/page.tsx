@@ -1,8 +1,8 @@
-import { getBookers } from "@/app/actions";
+import { getBookers, getBookerPriorities } from "@/app/actions";
 import { AdminClient } from "./admin-client";
 
 export default async function AdminPage() {
-  const bookers = await getBookers();
+  const [bookers, priorities] = await Promise.all([getBookers(), getBookerPriorities()]);
 
-  return <AdminClient initialBookers={bookers} />;
+  return <AdminClient initialBookers={bookers} initialPriorities={priorities} />;
 }

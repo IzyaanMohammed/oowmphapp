@@ -114,6 +114,7 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
     const sessionToSave = {
       ...sessionData,
       date: sessionData.date.toISOString(),
+      bookedByName: user?.name || sessionData.teacherName,
     };
 
     setSessions(prev => {
@@ -126,10 +127,12 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
       return [{ ...sessionData }, ...prev];
     });
 
-    const saved = await saveSession(sessionToSave);
+    const result = await saveSession(sessionToSave);
+    const saved = result.session;
     if (saved && saved.id) {
       setSessions(prev => prev.map(s => s.id === sessionData.id ? { ...saved, date: new Date(saved.date) } as any : s));
     }
+    return result;
   };
 
   const onDeleteSession = async (id: string) => {

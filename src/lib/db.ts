@@ -6,6 +6,7 @@ export interface DbSchema {
   bulletins: any[];
   notes: any[];
   bookers: any[];
+  bookerPriorities: Record<string, number>;
 }
 
 
@@ -44,12 +45,13 @@ function readDiskDb(): DbSchema {
         bulletins: Array.isArray(parsed?.bulletins) ? parsed.bulletins : [],
         notes: Array.isArray(parsed?.notes) ? parsed.notes : [],
         bookers: Array.isArray(parsed?.bookers) ? parsed.bookers : [],
+        bookerPriorities: parsed?.bookerPriorities && typeof parsed.bookerPriorities === 'object' ? parsed.bookerPriorities : {},
       };
     }
   } catch (err) {
     console.error('[DB Disk Read Error]', err);
   }
-  return { sessions: [], bulletins: [], notes: [], bookers: [] };
+  return { sessions: [], bulletins: [], notes: [], bookers: [], bookerPriorities: {} };
 }
 
 
@@ -107,6 +109,7 @@ export async function readDb(): Promise<DbSchema> {
           bulletins: Array.isArray(parsed?.bulletins) ? parsed.bulletins : [],
           notes: Array.isArray(parsed?.notes) ? parsed.notes : [],
           bookers: Array.isArray(parsed?.bookers) ? parsed.bookers : [],
+          bookerPriorities: parsed?.bookerPriorities && typeof parsed.bookerPriorities === 'object' ? parsed.bookerPriorities : {},
         };
         // Sync local disk copy for backup
         writeDiskDb(dbData);
