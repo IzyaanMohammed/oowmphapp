@@ -68,7 +68,7 @@ export function SessionList({
                     </Badge>
                     
                     <div className="flex items-center gap-1">
-                      {!isAdmin && <Button
+                      {isAdmin && <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 transition-all opacity-0 group-hover:opacity-100 hover:bg-zinc-100 dark:hover:bg-zinc-800"

@@ -166,7 +166,7 @@ export function AdminClient() {
 
       </div>
 
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Add booker form */}
         <section className="border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
           <div className="border-b border-zinc-200 dark:border-zinc-800 px-5 py-3 bg-zinc-50 dark:bg-zinc-900 flex items-center gap-2">

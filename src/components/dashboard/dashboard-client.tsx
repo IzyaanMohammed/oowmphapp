@@ -114,7 +114,7 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
     const sessionToSave = {
       ...sessionData,
       date: sessionData.date.toISOString(),
-      bookedByName: user?.name || sessionData.teacherName,
+      bookedByName: sessionData.bookedByName || user?.name || sessionData.teacherName,
     };
 
     const result = await saveSession(sessionToSave);

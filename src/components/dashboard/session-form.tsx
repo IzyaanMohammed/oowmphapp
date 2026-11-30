@@ -210,6 +210,7 @@ export function SessionForm({
     }
 
     const sessionData: Session = {
+      ...(session || {}),
       ...values,
       id: session?.id || uuidv4(),
       date: values.date,

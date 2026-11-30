@@ -21,20 +21,38 @@ type CombinedNotification = {
 export function NotificationIcon() {
   const [notifications, setNotifications] = useState<CombinedNotification[]>([]);
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
+  const [hasLoadedReadIds, setHasLoadedReadIds] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const storageKey = user?.notificationViewerId
-    ? `mph_notifications_read_${user.notificationViewerId}`
+    ? `mph_notifications_read_${role ?? "user"}_${user.notificationViewerId}`
     : null;
 
   useEffect(() => {
-    if (!storageKey) return;
+    if (!storageKey) {
+      setReadIds(new Set());
+      setHasLoadedReadIds(true);
+      return;
+    }
+    setHasLoadedReadIds(false);
     try {
-      const stored = JSON.parse(sessionStorage.getItem(storageKey) || "[]");
+      const stored = JSON.parse(localStorage.getItem(storageKey) || "[]");
       setReadIds(new Set(Array.isArray(stored) ? stored : []));
     } catch {
       setReadIds(new Set());
     }
+    setHasLoadedReadIds(true);
+    const syncReadIds = (event: StorageEvent) => {
+      if (event.key !== storageKey) return;
+      try {
+        const stored = JSON.parse(event.newValue || "[]");
+        setReadIds(new Set(Array.isArray(stored) ? stored : []));
+      } catch {
+        setReadIds(new Set());
+      }
+    };
+    window.addEventListener("storage", syncReadIds);
+    return () => window.removeEventListener("storage", syncReadIds);
   }, [storageKey]);
 
   useEffect(() => {
@@ -87,15 +105,17 @@ export function NotificationIcon() {
       const next = new Set(current);
       next.add(notificationId);
       try {
-        if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify([...next]));
+        if (storageKey) localStorage.setItem(storageKey, JSON.stringify([...next]));
       } catch {
-        // The read marker remains available for this page session.
+        // Keep the read marker in memory if browser storage is unavailable.
       }
       return next;
     });
   };
 
-  const unreadCount = notifications.filter((notification) => !readIds.has(notification.id)).length;
+  const unreadCount = hasLoadedReadIds
+    ? notifications.filter((notification) => !readIds.has(notification.id)).length
+    : 0;
 
   return (
     <>
@@ -117,9 +137,9 @@ export function NotificationIcon() {
       <Dialog open={isOpen} onOpenChange={setIsOpen}>
         <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-xl font-bold">Notifications</DialogTitle>
+            <DialogTitle className="text-xl font-bold">Notifications ({notifications.length})</DialogTitle>
             <DialogDescription>
-              Full booking and announcement details. Read markers are private to this login and do not hide items from anyone else.
+              Full booking and announcement details. Read status syncs across tabs in this browser profile; notifications remain visible in every profile.
             </DialogDescription>
           </DialogHeader>
 
@@ -132,7 +152,8 @@ export function NotificationIcon() {
                 return (
                   <article
                     key={notification.id}
-                    className={`rounded-xl border p-4 ${isRead ? "border-border bg-card" : "border-primary/30 bg-primary/[0.03]"}`}
+                    onClick={() => markAsRead(notification.id)}
+                    className={`cursor-pointer rounded-xl border p-4 ${isRead ? "border-border bg-card" : "border-primary/30 bg-primary/[0.03]"}`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-3">

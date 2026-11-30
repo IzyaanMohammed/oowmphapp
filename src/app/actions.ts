@@ -85,12 +85,12 @@ export async function getSessions() {
 
 export async function saveSession(session: any) {
   const role = await getAuthenticatedRole();
-  if (role !== 'staff') {
+  if (role !== 'staff' && role !== 'admin') {
     return {
       session: null,
       conflicts: [],
       notificationSent: false,
-      error: role === 'admin' ? 'Admin accounts can manage bookings but cannot create or edit them.' : 'Please log in again to book a session.',
+      error: 'Please log in again to book a session.',
     };
   }
 
@@ -106,6 +106,13 @@ export async function saveSession(session: any) {
   };
 
   const isNewBooking = index === -1;
+  if (role === 'admin' && isNewBooking) {
+    return { session: null, conflicts: [], notificationSent: false, error: 'Admins can edit or remove bookings, but only staff can create new bookings.' };
+  }
+  if (role === 'staff' && !isNewBooking) {
+    return { session: null, conflicts: [], notificationSent: false, error: 'Only admins can edit existing bookings.' };
+  }
+
   const overlappingBookings = db.sessions.filter((existing: any) =>
     existing.id !== targetId
     && getBookingDateKey(existing.date) === getBookingDateKey(sessionToSave.date)

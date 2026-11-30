@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const authStatus = sessionStorage.getItem(AUTH_KEY);
       const savedRole = sessionStorage.getItem(ROLE_KEY) as UserRole | null;
       let personalId = localStorage.getItem(PERSONAL_ID_KEY);
-      let notificationViewerId = sessionStorage.getItem(NOTIFICATION_VIEWER_KEY);
+      let notificationViewerId = localStorage.getItem(NOTIFICATION_VIEWER_KEY);
       
       if (!personalId) {
         personalId = Math.floor(100000 + Math.random() * 900000).toString();
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       if (!notificationViewerId) {
         notificationViewerId = createNotificationViewerId();
-        sessionStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
+        localStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
       }
 
       if (authStatus === 'true' && savedRole && sessionStorage.getItem(SERVER_AUTH_KEY) === 'true') {
@@ -58,7 +58,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sessionStorage.removeItem(AUTH_KEY);
         sessionStorage.removeItem(ROLE_KEY);
         sessionStorage.removeItem(SERVER_AUTH_KEY);
-        sessionStorage.removeItem(NOTIFICATION_VIEWER_KEY);
       }
     } catch (error) {
       // Storage not available
@@ -86,8 +85,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.setItem(AUTH_KEY, 'true');
     sessionStorage.setItem(ROLE_KEY, selectedRole);
     sessionStorage.setItem(SERVER_AUTH_KEY, 'true');
-    const notificationViewerId = createNotificationViewerId();
-    sessionStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
+    let notificationViewerId = localStorage.getItem(NOTIFICATION_VIEWER_KEY);
+    if (!notificationViewerId) {
+      notificationViewerId = createNotificationViewerId();
+      localStorage.setItem(NOTIFICATION_VIEWER_KEY, notificationViewerId);
+    }
     
     setIsAuthenticated(true);
     setRole(selectedRole);
@@ -104,7 +106,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(AUTH_KEY);
     sessionStorage.removeItem(ROLE_KEY);
     sessionStorage.removeItem(SERVER_AUTH_KEY);
-    sessionStorage.removeItem(NOTIFICATION_VIEWER_KEY);
     setIsAuthenticated(false);
     setRole(null);
     setUser(null);
