@@ -12,7 +12,7 @@ interface AdminClientProps {
   initialBookers: Booker[];
 }
 
-const ADMIN_PASSWORD = "mphappadmin@123";
+const ADMIN_PASSWORD = "adminmphapp123";
 const AUTH_STORAGE_KEY = "mph_admin_authenticated";
 
 export function AdminClient({ initialBookers }: AdminClientProps) {
