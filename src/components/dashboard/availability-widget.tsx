@@ -121,22 +121,20 @@ function MonthView({
     ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
   ];
 
-  function statusForDay(day: number): "free" | "partial" | "full" | "empty" {
+  function statusForDay(day: number): "light" | "moderate" | "heavy" | "empty" {
     const d = new Date(year, month, day);
     const daySessions = sessions.filter((s) => isSameDay(s.date, d));
     if (daySessions.length === 0) return "empty";
-    const bookedSlots = TIME_SLOTS.filter((t) => isSlotBooked(t, daySessions)).length;
-    if (bookedSlots === 0) return "empty";
-    if (bookedSlots < TIME_SLOTS.length * 0.5) return "free";
-    if (bookedSlots < TIME_SLOTS.length * 0.85) return "partial";
-    return "full";
+    if (daySessions.length === 1) return "light";
+    if (daySessions.length === 2) return "moderate";
+    return "heavy";
   }
 
   const statusClass: Record<string, string> = {
     empty: "bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500",
-    free: "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300",
-    partial: "bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300",
-    full: "bg-red-100 dark:bg-red-950 border-red-300 dark:border-red-800 text-red-700 dark:text-red-400",
+    light: "bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-800 dark:text-emerald-300",
+    moderate: "bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300",
+    heavy: "bg-red-100 dark:bg-red-950 border-red-300 dark:border-red-800 text-red-700 dark:text-red-400",
   };
 
   const today = startOfDay(new Date());
@@ -145,9 +143,9 @@ function MonthView({
     <div>
       {/* Legend */}
       <div className="flex flex-wrap gap-2 text-[10px] font-semibold mb-3">
-        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-emerald-400 inline-block" /> Light bookings</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-amber-400 inline-block" /> Moderate</span>
-        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-red-400 inline-block" /> Heavy</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-emerald-400 inline-block" /> 1 session · Light</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-amber-400 inline-block" /> 2 sessions · Moderate</span>
+        <span className="flex items-center gap-1"><span className="w-2 h-2 bg-red-400 inline-block" /> 3+ sessions · Heavy</span>
       </div>
 
       {/* Day-of-week headers */}
@@ -168,7 +166,7 @@ function MonthView({
             <button
               key={day}
               onClick={() => onDayClick(d)}
-              title={`${format(d, "EEEE, MMM d")} — ${status === "empty" ? "No bookings" : status}`}
+              title={`${format(d, "EEEE, MMM d")} — ${status === "empty" ? "No bookings" : `${status} bookings`}`}
               className={`
                 h-8 w-full flex items-center justify-center text-[11px] font-semibold border
                 transition-all hover:ring-2 hover:ring-black dark:hover:ring-white hover:z-10 relative
