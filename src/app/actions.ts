@@ -3,7 +3,7 @@
 import { readDb, writeDb } from '@/lib/db';
 import { v4 as uuidv4 } from 'uuid';
 import { revalidatePath } from 'next/cache';
-import { Resend } from 'resend';
+import { sendEmail } from '@/lib/email';
 import { cookies } from 'next/headers';
 import { DEFAULT_BOOKERS, getEmailForBookerName } from '@/lib/mock-data';
 
@@ -143,8 +143,6 @@ export async function saveSession(session: any) {
   let notificationSent = false;
   let notificationError: string | undefined;
   try {
-    if (!process.env.RESEND_API_KEY) throw new Error('Email service is not configured.');
-    const resend = new Resend(process.env.RESEND_API_KEY);
     const date = new Date(sessionToSave.date);
     const details = sessionToSave.notes?.trim() || 'No additional details provided.';
     const html = `
@@ -156,15 +154,11 @@ export async function saveSession(session: any) {
         <p><strong>Booked by:</strong> ${escapeHtml(sessionToSave.bookedByName || sessionToSave.teacherName)}</p>
         <p><strong>Details:</strong><br/>${escapeHtml(details).replace(/\n/g, '<br/>')}</p>
       </div>`;
-    const fromEmail = process.env.RESEND_FROM_EMAIL || 'onboarding@resend.dev';
-    const fromName = process.env.RESEND_FROM_NAME || 'MPH Booking Central';
-    const { error } = await resend.emails.send({
-      from: `${fromName} <${fromEmail}>`,
+    await sendEmail({
       to: BOOKING_NOTIFICATION_TO,
       subject: isNewBooking ? 'New MPH booking notification' : 'MPH booking updated',
       html,
     });
-    if (error) throw new Error(error.message);
     notificationSent = true;
   } catch (error) {
     console.error('[Booking notification failed]', error);

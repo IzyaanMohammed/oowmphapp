@@ -22,6 +22,7 @@ import jsPDF from "jspdf";
 import autoTable from 'jspdf-autotable';
 import { saveSession, deleteSession } from "@/app/actions";
 import { AppHeader } from "../layout/app-header";
+import { SiteCredit } from "../site-credit";
 import { useAuth } from "@/context/auth-context";
 import { useSearchParams } from "next/navigation";
 
@@ -30,10 +31,11 @@ import type { Booker } from "@/lib/mock-data";
 interface DashboardClientProps {
   initialSessions: Session[];
   extraBookers?: Booker[];
+  showSiteCredit?: boolean;
 }
 
 
-function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClientProps) {
+function DashboardContent({ initialSessions, extraBookers = [], showSiteCredit = true }: DashboardClientProps) {
 
   const { user, role } = useAuth();
   const searchParams = useSearchParams();
@@ -273,8 +275,6 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
           )}
         </Tabs>
 
-        {/* Footer block removed per user request */}
-
         <SessionForm 
           isOpen={isFormOpen} 
           setIsOpen={(open) => {
@@ -300,6 +300,7 @@ function DashboardContent({ initialSessions, extraBookers = [] }: DashboardClien
           />
         )}
       </div>
+      {showSiteCredit && <SiteCredit />}
     </div>
   );
 }

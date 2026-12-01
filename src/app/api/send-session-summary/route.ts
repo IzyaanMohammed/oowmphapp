@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { readDb } from "@/lib/db";
 import type { Session } from "@/lib/types";
-import { Resend } from "resend";
+import { sendEmail } from "@/lib/email";
 import { isSameDay, format } from "date-fns";
 
-const resend = new Resend(process.env.RESEND_API_KEY || "re_aG13LVf6_Ddy124PaFqPfAmapygwNHzVi");
 
 function buildHtmlSummary(sessions: Session[]): string {
   const dateTitle = format(new Date(), 'EEEE, MMMM do');
@@ -83,9 +82,6 @@ export async function POST() {
 
     console.log(`Sessions found for today (${format(today, 'yyyy-MM-dd')}): ${todaySessions.length}`);
 
-    const fromEmail = "onboarding@resend.dev";
-    const fromName = "MPH Central";
-    
     const recipients = ["izyaankaka11@gmail.com"];
     const recipientsEnv = process.env.SUMMARY_RECIPIENTS || "";
     if (recipientsEnv) {
@@ -97,22 +93,15 @@ export async function POST() {
 
     const html = buildHtmlSummary(todaySessions as any);
 
-    const { data, error } = await resend.emails.send({
-      from: `${fromName} <${fromEmail}>`,
+    const info = await sendEmail({
       to: uniqueRecipients,
       subject: `Daily Briefing: ${format(today, 'MMM do')}`,
       html: html,
     });
-
-    if (error) {
-      console.error("Resend API Error:", error);
-      return NextResponse.json({ error: error.message, code: (error as any).code }, { status: 400 });
-    }
-
-    console.log("Resend Success:", data);
+    console.log("SMTP Success:", info.messageId);
     return NextResponse.json({ 
         ok: true, 
-        id: data?.id,
+        id: info.messageId,
         debug: {
             sessionsFound: todaySessions.length,
             recipientsCount: uniqueRecipients.length

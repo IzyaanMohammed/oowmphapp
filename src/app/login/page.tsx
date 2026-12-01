@@ -31,7 +31,7 @@ export default function LoginPage() {
       }
 
       login(role);
-      toast({ title: "Authorized", description: role === 'admin' ? "Administrative session established." : "Staff session established." });
+      toast({ title: "Authorized", description: "Staff session established." });
       router.push("/dashboard");
     } catch {
       toast({ variant: "destructive", title: "Invalid Key", description: "The provided security key is not recognized." });

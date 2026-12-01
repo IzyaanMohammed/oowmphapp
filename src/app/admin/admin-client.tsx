@@ -10,6 +10,7 @@ import { Trash2, Plus, ShieldCheck, Users, Lock, KeyRound } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import type { Session } from "@/lib/types";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
+import { SiteCredit } from "@/components/site-credit";
 
 export function AdminClient() {
   const { toast } = useToast();
@@ -146,6 +147,7 @@ export function AdminClient() {
             </Button>
           </form>
         </div>
+        <SiteCredit />
       </div>
     );
   }
@@ -266,10 +268,11 @@ export function AdminClient() {
           {isLoadingData ? (
             <div className="p-10 text-center text-sm text-zinc-500">Loading bookings…</div>
           ) : (
-            <DashboardClient initialSessions={sessions} extraBookers={bookers} />
+            <DashboardClient initialSessions={sessions} extraBookers={bookers} showSiteCredit={false} />
           )}
         </section>
       </div>
+      <SiteCredit />
     </div>
   );
 }
