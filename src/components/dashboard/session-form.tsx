@@ -216,7 +216,24 @@ export function SessionForm({
       date: values.date,
     };
 
-    const saveResult = onSave ? await onSave(sessionData) : undefined;
+    let saveResult;
+    try {
+      saveResult = onSave ? await onSave(sessionData) : undefined;
+    } catch (error) {
+      const errorText = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+      if (/UnrecognizedActionError|Server Action .* was not found on the server/i.test(errorText)) {
+        window.location.reload();
+        return;
+      }
+
+      console.error('[Session save failed]', error);
+      toast({
+        variant: 'destructive',
+        title: 'Session could not be saved',
+        description: 'The server could not complete this booking. Refresh the page and try again.',
+      });
+      return;
+    }
     const notificationStatus = saveResult && typeof saveResult === "object" ? saveResult : undefined;
 
     if (notificationStatus?.error) {
