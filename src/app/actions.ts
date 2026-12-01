@@ -161,8 +161,17 @@ export async function saveSession(session: any) {
     });
     notificationSent = true;
   } catch (error) {
-    console.error('[Booking notification failed]', error);
-    notificationError = 'Booking saved, but the notification email could not be sent.';
+    const smtpCode = (error as NodeJS.ErrnoException)?.code;
+    console.error('[Booking notification failed]', smtpCode || 'unknown error');
+    if (smtpCode === 'EAUTH') {
+      notificationError = 'Booking saved, but Gmail rejected the SMTP login. Check that SMTP_PASSWORD is a current Gmail App Password and that SMTP_USER is the same Gmail account.';
+    } else if (smtpCode === 'EDNS' || smtpCode === 'ENOTFOUND') {
+      notificationError = 'Booking saved, but the app could not find the SMTP server. Check SMTP_HOST is smtp.gmail.com.';
+    } else if (smtpCode === 'ETIMEDOUT' || smtpCode === 'ECONNECTION' || smtpCode === 'ESOCKET') {
+      notificationError = 'Booking saved, but the app could not connect to Gmail SMTP. Check the SMTP port and SSL/TLS settings.';
+    } else {
+      notificationError = 'Booking saved, but the notification email could not be sent. Check the server logs for the SMTP error.';
+    }
   }
 
   return { session: sessionToSave, notificationSent, notificationError, conflicts: [] };

@@ -242,9 +242,11 @@ export function SessionForm({
     }
 
     toast({
-      title: session ? "Session Updated" : "Session Created",
+      title: notificationStatus?.notificationError
+        ? "Booking saved, email not sent"
+        : session ? "Session Updated" : "Session Created",
       description: notificationStatus?.notificationError || `The session "${values.programName}" has been saved successfully.${notificationStatus?.notificationSent ? " Notification email sent." : ""}`,
-      variant: "default",
+      variant: notificationStatus?.notificationError ? "destructive" : "default",
     });
     setIsOpen(false);
   };

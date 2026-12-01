@@ -147,7 +147,6 @@ export function AdminClient() {
             </Button>
           </form>
         </div>
-        <SiteCredit />
       </div>
     );
   }
