@@ -161,16 +161,26 @@ export async function saveSession(session: any) {
     });
     notificationSent = true;
   } catch (error) {
-    const smtpCode = (error as NodeJS.ErrnoException)?.code;
-    console.error('[Booking notification failed]', smtpCode || 'unknown error');
-    if (smtpCode === 'EAUTH') {
+    const smtpError = error as NodeJS.ErrnoException & { responseCode?: number };
+    const smtpCode = smtpError?.code;
+    const responseCode = smtpError?.responseCode;
+    const errorMessage = error instanceof Error ? error.message : '';
+    console.error('[Booking notification failed]', {
+      code: smtpCode || 'none',
+      responseCode: responseCode || 'none',
+      name: error instanceof Error ? error.name : 'UnknownError',
+    });
+    if (errorMessage.includes('Email service is not configured')) {
+      notificationError = 'Booking saved, but the server has no SMTP credentials. Add SMTP_USER and SMTP_PASSWORD to the server environment and restart the app.';
+    } else if (smtpCode === 'EAUTH' || responseCode === 535 || responseCode === 534) {
       notificationError = 'Booking saved, but Gmail rejected the SMTP login. Check that SMTP_PASSWORD is a current Gmail App Password and that SMTP_USER is the same Gmail account.';
-    } else if (smtpCode === 'EDNS' || smtpCode === 'ENOTFOUND') {
+    } else if (smtpCode === 'EDNS' || smtpCode === 'ENOTFOUND' || smtpCode === 'EAI_AGAIN') {
       notificationError = 'Booking saved, but the app could not find the SMTP server. Check SMTP_HOST is smtp.gmail.com.';
     } else if (smtpCode === 'ETIMEDOUT' || smtpCode === 'ECONNECTION' || smtpCode === 'ESOCKET') {
       notificationError = 'Booking saved, but the app could not connect to Gmail SMTP. Check the SMTP port and SSL/TLS settings.';
     } else {
-      notificationError = 'Booking saved, but the notification email could not be sent. Check the server logs for the SMTP error.';
+      const diagnostic = smtpCode || (responseCode ? `SMTP ${responseCode}` : error instanceof Error ? error.name : 'unknown error');
+      notificationError = `Booking saved, but email delivery failed (${diagnostic}). Check the server SMTP settings and logs.`;
     }
   }
 
