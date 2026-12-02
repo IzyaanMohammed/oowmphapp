@@ -5,15 +5,6 @@ type EmailMessage = {
   bookingNotification?: boolean;
 };
 
-export async function verifyEmailConnection() {
-  const response = await sendEmail({
-    to: process.env.EMAIL_TEST_RECIPIENT || 'bachu.m_oow@gemsedu.com',
-    subject: 'MPH email delivery test',
-    html: '<p>This is a test message from MPH Booking Central.</p>',
-  });
-  return response;
-}
-
 export async function sendEmail({ to, subject, html, bookingNotification = false }: EmailMessage) {
   const url = process.env.GOOGLE_APPS_SCRIPT_URL;
   const secret = process.env.GOOGLE_APPS_SCRIPT_SECRET;

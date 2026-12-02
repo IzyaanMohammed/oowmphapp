@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DEFAULT_BOOKERS, type Booker } from "@/lib/mock-data";
 import { saveBooker, deleteBooker, authenticateAdminWithCode, getBookers, getSessions } from "@/app/actions";
-import { Trash2, Plus, ShieldCheck, Users, Lock, KeyRound, MailCheck, LoaderCircle } from "lucide-react";
+import { Trash2, Plus, ShieldCheck, Users, Lock, KeyRound } from "lucide-react";
 import { useAuth } from "@/context/auth-context";
 import type { Session } from "@/lib/types";
 import { DashboardClient } from "@/components/dashboard/dashboard-client";
@@ -24,32 +24,6 @@ export function AdminClient() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [isPending, startTransition] = useTransition();
-  const [isTestingEmail, setIsTestingEmail] = useState(false);
-
-  const handleTestEmail = async () => {
-    setIsTestingEmail(true);
-    try {
-      const response = await fetch('/api/test-email', { method: 'POST' });
-      const result = await response.json();
-      if (result.ok) {
-        toast({ title: 'Gmail connection works', description: result.message });
-      } else {
-        toast({
-          variant: 'destructive',
-          title: 'Google Apps Script email failed',
-          description: result.message || 'Check the Apps Script deployment and server settings.',
-        });
-      }
-    } catch {
-      toast({
-        variant: 'destructive',
-        title: 'Could not send a test email',
-        description: 'The server did not return a result. Try again after the deployment finishes.',
-      });
-    } finally {
-      setIsTestingEmail(false);
-    }
-  };
 
   useEffect(() => {
     if (role !== 'admin') return;
@@ -190,16 +164,6 @@ export function AdminClient() {
             <p className="text-xs text-zinc-500 font-medium">Manage MPH bookers and their contact emails</p>
           </div>
         </div>
-        <Button
-          variant="outline"
-          onClick={handleTestEmail}
-          disabled={isTestingEmail}
-          className="h-9 rounded-none border-zinc-300 text-xs font-bold"
-        >
-          {isTestingEmail ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <MailCheck className="mr-2 h-3.5 w-3.5" />}
-          {isTestingEmail ? 'Sending test…' : 'Test Email Setup'}
-        </Button>
-
       </div>
 
       <div className="max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
