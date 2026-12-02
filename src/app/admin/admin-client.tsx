@@ -29,22 +29,22 @@ export function AdminClient() {
   const handleTestEmail = async () => {
     setIsTestingEmail(true);
     try {
-      const response = await fetch('/api/test-smtp', { method: 'POST' });
+      const response = await fetch('/api/test-email', { method: 'POST' });
       const result = await response.json();
       if (result.ok) {
         toast({ title: 'Gmail connection works', description: result.message });
       } else {
         toast({
           variant: 'destructive',
-          title: result.responseCode ? `Gmail connection failed (SMTP ${result.responseCode})` : `Gmail connection failed${result.code ? ` (${result.code})` : ''}`,
-          description: result.message || 'Check the Vercel SMTP settings.',
+          title: 'Google Apps Script email failed',
+          description: result.message || 'Check the Apps Script deployment and server settings.',
         });
       }
     } catch {
       toast({
         variant: 'destructive',
-        title: 'Could not check Gmail connection',
-        description: 'The server did not return a connection result. Try again after the deployment finishes.',
+        title: 'Could not send a test email',
+        description: 'The server did not return a result. Try again after the deployment finishes.',
       });
     } finally {
       setIsTestingEmail(false);
@@ -197,7 +197,7 @@ export function AdminClient() {
           className="h-9 rounded-none border-zinc-300 text-xs font-bold"
         >
           {isTestingEmail ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <MailCheck className="mr-2 h-3.5 w-3.5" />}
-          {isTestingEmail ? 'Checking…' : 'Test Gmail Connection'}
+          {isTestingEmail ? 'Sending test…' : 'Test Email Setup'}
         </Button>
 
       </div>

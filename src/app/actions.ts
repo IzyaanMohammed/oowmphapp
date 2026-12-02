@@ -158,29 +158,18 @@ export async function saveSession(session: any) {
       to: BOOKING_NOTIFICATION_TO,
       subject: isNewBooking ? 'New MPH booking notification' : 'MPH booking updated',
       html,
+      bookingNotification: true,
     });
     notificationSent = true;
   } catch (error) {
-    const smtpError = error as NodeJS.ErrnoException & { responseCode?: number };
-    const smtpCode = smtpError?.code;
-    const responseCode = smtpError?.responseCode;
     const errorMessage = error instanceof Error ? error.message : '';
     console.error('[Booking notification failed]', {
-      code: smtpCode || 'none',
-      responseCode: responseCode || 'none',
       name: error instanceof Error ? error.name : 'UnknownError',
     });
     if (errorMessage.includes('Email service is not configured')) {
-      notificationError = 'Booking saved, but the server has no SMTP credentials. Add SMTP_USER and SMTP_PASSWORD to the server environment and restart the app.';
-    } else if (smtpCode === 'EAUTH' || responseCode === 535 || responseCode === 534) {
-      notificationError = 'Booking saved, but Gmail rejected the SMTP login. Check that SMTP_PASSWORD is a current Gmail App Password and that SMTP_USER is the same Gmail account.';
-    } else if (smtpCode === 'EDNS' || smtpCode === 'ENOTFOUND' || smtpCode === 'EAI_AGAIN') {
-      notificationError = 'Booking saved, but the app could not find the SMTP server. Check SMTP_HOST is smtp.gmail.com.';
-    } else if (smtpCode === 'ETIMEDOUT' || smtpCode === 'ECONNECTION' || smtpCode === 'ESOCKET') {
-      notificationError = 'Booking saved, but the app could not connect to Gmail SMTP. Check the SMTP port and SSL/TLS settings.';
+      notificationError = 'Booking saved, but Google Apps Script email is not configured on the server. Add GOOGLE_APPS_SCRIPT_URL and GOOGLE_APPS_SCRIPT_SECRET.';
     } else {
-      const diagnostic = smtpCode || (responseCode ? `SMTP ${responseCode}` : error instanceof Error ? error.name : 'unknown error');
-      notificationError = `Booking saved, but email delivery failed (${diagnostic}). Check the server SMTP settings and logs.`;
+      notificationError = `Booking saved, but email delivery failed (${error instanceof Error ? error.message : 'unknown error'}). Check the Apps Script deployment and server settings.`;
     }
   }
 

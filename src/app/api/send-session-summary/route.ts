@@ -98,7 +98,7 @@ export async function POST() {
       subject: `Daily Briefing: ${format(today, 'MMM do')}`,
       html: html,
     });
-    console.log("SMTP Success:", info.messageId);
+    console.log("Apps Script email sent:", info.messageId);
     return NextResponse.json({ 
         ok: true, 
         id: info.messageId,
